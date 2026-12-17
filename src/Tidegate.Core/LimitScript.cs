@@ -121,10 +121,12 @@ public static class LimitScript
           if (( n >= 2001 && n <= 2199 )); then return 0; fi
           return 1
         }
-        # pf 只用 pfctl -E 啟用時，主規則集仍是空的：沒有 anchor "com.apple/*"
-        # 這條引用，寫進 com.apple/tidegate 的規則就不會被評估。
+        # pf 將一般過濾規則和 dummynet 分開保存。兩層都要查 dummynet。
+        has_dummynet_anchor() {
+          /usr/bin/grep -Eq '^[[:space:]]*dummynet-anchor[[:space:]]+"/?com[.]apple/([*]|tidegate)"' <<< "$1"
+        }
         ensure_pf() {
-          local info out token
+          local info out token main filters nat
           info="$(/sbin/pfctl -s info 2>&1)"
           if ! printf '%s' "$info" | /usr/bin/grep -q 'Status: Enabled'; then
             out="$(/sbin/pfctl -E 2>&1)"
@@ -134,14 +136,26 @@ public static class LimitScript
               return 1
             fi
             printf '%s\n' "$token" > "$DIR/pf.token"
-            echo "pf 原本未啟用，已啟用（token ${token}）"
+            echo "pf 原本未啟用，已啟用"
           fi
-          if ! /sbin/pfctl -s rules 2>/dev/null | /usr/bin/grep -q 'anchor "com.apple/\*"'; then
-            if ! /sbin/pfctl -f /etc/pf.conf >/dev/null 2>&1; then
-              printf '%s\n' "主規則集缺少 com.apple 錨點，且載入 /etc/pf.conf 失敗" > "$STATUS"
+          if ! main="$(/sbin/pfctl -s dummynet)"; then
+            echo "無法讀取主規則集的 dummynet 錨點。" > "$STATUS"
+            return 1
+          fi
+          if ! has_dummynet_anchor "$main"; then
+            # 只在 pf 剛啟用、主規則集仍空白時載入預設設定，避免覆蓋其他工具的規則。
+            if ! filters="$(/sbin/pfctl -s rules)" || ! nat="$(/sbin/pfctl -s nat)"; then
+              echo "無法讀取主規則集，已保留現有設定。" > "$STATUS"
               return 1
             fi
-            echo "主規則集缺少 com.apple 錨點，已載入 /etc/pf.conf"
+            if [[ -n "$main$filters$nat" ]]; then
+              echo "主規則集缺少潮閘所需的 dummynet 錨點，已保留現有設定。" > "$STATUS"
+              return 1
+            fi
+            if ! /sbin/pfctl -f /etc/pf.conf || ! main="$(/sbin/pfctl -s dummynet)" || ! has_dummynet_anchor "$main"; then
+              echo "載入 /etc/pf.conf 後仍無法確認 dummynet 錨點。" > "$STATUS"
+              return 1
+            fi
           fi
           return 0
         }
@@ -197,21 +211,23 @@ public static class LimitScript
             printf '%s\n' "pfctl 拒絕載入潮閘規則" > "$STATUS"
             return 1
           fi
-          local loaded
-          loaded="$(/sbin/pfctl -a com.apple/tidegate -sr 2>/dev/null | /usr/bin/grep -c '^dummynet')"
-          echo "錨點內規則數：$loaded"
-          if (( loaded == 0 )); then
-            printf '%s\n' "規則已寫入錨點，但系統沒有回報任何規則。" > "$STATUS"
+          local listing loaded
+          if ! listing="$(/sbin/pfctl -a com.apple/tidegate -s dummynet)"; then
+            echo "無法讀取潮閘的 dummynet 規則，請查看 helper.log。" > "$STATUS"
             return 1
           fi
-          while IFS= read -r line || [[ -n "$line" ]]; do
-            [[ -z "$line" ]] && continue
-            if [[ "$line" =~ from\ ([0-9A-Fa-f.:]+)\ port\ [0-9]+\ to\ ([0-9A-Fa-f.:]+)\ port\ [0-9]+ ]]; then
-              /sbin/pfctl -k "${BASH_REMATCH[1]}" -k "${BASH_REMATCH[2]}" >/dev/null 2>&1 || true
-              /sbin/pfctl -k "${BASH_REMATCH[2]}" -k "${BASH_REMATCH[1]}" >/dev/null 2>&1 || true
-            fi
-          done < "$RULES"
-          printf '%s\n' "已套用潮閘上限。新的連線會自動補進同一條管線。" > "$STATUS"
+          loaded="$(/usr/bin/grep -Ec '^[[:space:]]*(@[0-9]+[[:space:]]+)?dummynet[[:space:]]+(in|out)[[:space:]]' <<< "$listing")"
+          echo "錨點內規則數：$loaded"
+          if [[ ! -s "$RULES" ]] && (( loaded == 0 )); then
+            echo "等待新的外部連線。" > "$STATUS"
+            return 0
+          fi
+          if (( loaded == 0 )); then
+            echo "潮閘錨點內未讀到任何 dummynet 限速規則。" > "$STATUS"
+            return 1
+          fi
+          # macOS 先處理 dummynet 再查連線狀態，無須清除同一對主機的其他連線。
+          echo "已套用潮閘上限，共 $loaded 條限速規則。新的連線會自動更新。" > "$STATUS"
           echo "pf: $(/sbin/pfctl -s info 2>/dev/null | /usr/bin/grep -E 'Status:|State Table' | /usr/bin/tr '\n' ' ')"
           echo "dnctl: $(/usr/sbin/dnctl list 2>/dev/null | /usr/bin/tr '\n' ' ')"
         }
@@ -220,9 +236,12 @@ public static class LimitScript
           if [[ -f "$RULES" && -f "$PIPES" ]]; then
             sig="$(/usr/bin/stat -f %m "$RULES")-$(/usr/bin/stat -f %m "$PIPES")"
             if [[ "$sig" != "$last" ]]; then
-              if apply_files; then
-                last="$sig"
+              # 首次套用失敗時，介面不會開始追蹤，避免每秒重寫同一批規則。
+              if ! apply_files && [[ -z "$last" ]]; then
+                /bin/rm -f "$DIR/helper.pid" "$DIR/helper.on"
+                exit 1
               fi
+              last="$sig"
             fi
           fi
           /bin/sleep 1
