@@ -26,7 +26,9 @@ jobs:
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
-      - name: 測試
+      - name: 測試（含獨立的 macOS dummynet 錨點）
+        env:
+          TIDEGATE_TEST_PF: "1"
         run: dotnet test Tidegate.slnx --nologo
 
       - name: 決定版本
