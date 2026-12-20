@@ -36,10 +36,6 @@ jobs:
           findstr /X /L "0.5.4" version.txt || exit /b 1
 
   powershell:
-    strategy:
-      fail-fast: false
-      matrix:
-        shell: [powershell, pwsh]
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
@@ -47,8 +43,8 @@ jobs:
         with:
           node-version: 24
       - name: Install and run tidegate in PowerShell
-        shell: ${{ matrix.shell }}
-        run: |
+        shell: powershell
+        run: &verify |
           $PSVersionTable.PSVersion
           npm.cmd install -g --prefix "$HOME\.local" --allow-remote=root --ignore-scripts $env:PACKAGE_URL
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -62,3 +58,14 @@ jobs:
           $version = tidegate --version
           $version
           if ($LASTEXITCODE -or $version -ne '0.5.4') { throw "Unexpected version" }
+
+  pwsh:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install and run tidegate in PowerShell 7
+        shell: pwsh
+        run: *verify
