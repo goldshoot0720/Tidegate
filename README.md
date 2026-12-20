@@ -8,6 +8,31 @@
 
 這是獨立作品。概念上參考公開的「依應用程式看速度、設上限」，介面、排列方式和實作都是另做的，不使用 NetLimiter 的程式、圖示或規則格式。
 
+## 命令列版
+
+在執行檔所在目錄操作。Windows 觀測與套用限速需要以系統管理員身分開啟終端機。
+
+| 終端機 | 取得一次流量快照 | 持續觀測 |
+| --- | --- | --- |
+| macOS | `./tidegate snapshot` | `./tidegate watch` |
+| Windows CMD | `tidegate.exe snapshot` | `tidegate.exe watch` |
+| PowerShell | `.\tidegate.exe snapshot` | `.\tidegate.exe watch` |
+
+預設只顯示有流量的程式。加上 `--all` 可包含閒置程式，`--search "Google Chrome"` 可篩選名稱，`--json` 每次取樣輸出一行 JSON，速度單位為 B/s。Windows 僅統計 TCP。從原始碼試跑可用 `dotnet run --project src/Tidegate.Cli -- snapshot`。
+
+以下以 macOS 為例。請使用快照中的完整名稱，並先關閉桌面版，避免同時修改共用設定或限速規則。
+
+```bash
+./tidegate set "Google Chrome" 500 -    # 下載 500 KB/s，上傳不限
+./tidegate limits --json
+./tidegate apply                       # 按 Ctrl+C 停止後再執行下一行
+./tidegate remove "Google Chrome"
+```
+
+`set` 和 `remove` 只修改儲存的設定。重新執行 `apply` 會套用全部已儲存的上限。macOS 需有符合的連線，套用與清除時可能要求授權。若異常退出後規則仍在，執行 `./tidegate clear`。Windows 需將 WinDivert 2.2 的 WinDivert.dll 和 WinDivert64.sys 放在 tidegate.exe 旁。
+
+退出碼 0 表示成功，1 表示執行失敗，2 表示參數錯誤或缺少設定，130 表示使用者中斷。可用 `TIDEGATE_HOME` 指定獨立設定目錄。
+
 ## 執行
 
 需要 .NET 10 SDK。

@@ -52,6 +52,17 @@ jobs:
           ditto -c -k --sequesterRsrc --keepParent build/Tidegate.app \
             "Tidegate-${{ steps.version.outputs.version }}-macos-arm64.zip"
 
+      - name: 建置 CLI
+        run: >
+          dotnet publish src/Tidegate.Cli -c Release -r osx-arm64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none -p:Version=${{ steps.version.outputs.version }} -o artifacts/cli
+
+      - name: 驗證及打包 CLI
+        run: |
+          bash scripts/test-cli.sh artifacts/cli/tidegate
+          zip -j "Tidegate-CLI-${{ steps.version.outputs.version }}-macos-arm64.zip" artifacts/cli/tidegate
+
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -90,10 +101,30 @@ jobs:
           -p:EnableCompressionInSingleFile=true -p:DebugType=none
           -p:Version=${{ steps.version.outputs.version }} -o artifacts/win-x64
 
+      - name: 建置 CLI
+        run: >
+          dotnet publish src/Tidegate.Cli -c Release -r win-x64 --self-contained true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none -p:Version=${{ steps.version.outputs.version }} -o artifacts/cli
+
+      - name: CMD
+        shell: cmd
+        run: artifacts\cli\tidegate.exe --help
+
+      - name: PowerShell
+        shell: pwsh
+        run: .\artifacts\cli\tidegate.exe --version
+
       - uses: actions/upload-artifact@v4
         with:
           name: windows
           path: artifacts/win-x64/Tidegate.App.exe
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-cli
+          path: artifacts/cli/tidegate.exe
           if-no-files-found: error
 
   publish:

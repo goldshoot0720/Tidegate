@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Tidegate.App/Tidegate.App.csproj" />
+    <Project Path="src/Tidegate.Cli/Tidegate.Cli.csproj" />
     <Project Path="src/Tidegate.Core/Tidegate.Core.csproj" />
     <Project Path="src/Tidegate.Platform/Tidegate.Platform.csproj" />
   </Folder>
