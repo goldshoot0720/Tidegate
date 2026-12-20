@@ -1,0 +1,64 @@
+name: Windows npm install
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-npm.yml'
+      - 'cli/**'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+env:
+  PACKAGE_URL: https://raw.githubusercontent.com/goldshoot0720/Tidegate/main/cli/tidegate-cli-0.5.4.tgz
+
+jobs:
+  cmd:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install and run tidegate in CMD
+        shell: cmd
+        run: |
+          call npm.cmd install -g --prefix "%USERPROFILE%\.local" --allow-remote=root --ignore-scripts "%PACKAGE_URL%" || exit /b 1
+          set "PATH=%USERPROFILE%\.local;%PATH%"
+          where tidegate || exit /b 1
+          if not exist "%USERPROFILE%\.local\tidegate.cmd" exit /b 1
+          call tidegate > help.txt || exit /b 1
+          type help.txt
+          findstr /L /C:"tidegate snapshot" help.txt || exit /b 1
+          call tidegate --version > version.txt || exit /b 1
+          findstr /X /L "0.5.4" version.txt || exit /b 1
+
+  powershell:
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install and run tidegate in PowerShell
+        shell: ${{ matrix.shell }}
+        run: |
+          $PSVersionTable.PSVersion
+          npm.cmd install -g --prefix "$HOME\.local" --allow-remote=root --ignore-scripts $env:PACKAGE_URL
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:Path = "$HOME\.local;$env:Path"
+          $command = Get-Command tidegate
+          $command.Source
+          if ((Split-Path $command.Source) -ne "$HOME\.local") { throw "Unexpected command path" }
+          $usage = tidegate
+          $usage
+          if ($LASTEXITCODE -or !($usage -match 'tidegate snapshot')) { throw "Missing help" }
+          $version = tidegate --version
+          $version
+          if ($LASTEXITCODE -or $version -ne '0.5.4') { throw "Unexpected version" }

@@ -37,7 +37,7 @@ Windows PowerShell
 ```powershell
 npm.cmd install -g --prefix "$HOME\.local" --allow-remote=root --ignore-scripts https://raw.githubusercontent.com/goldshoot0720/Tidegate/main/cli/tidegate-cli-0.5.4.tgz
 $env:Path = "$HOME\.local;$env:Path"
-tidegate.cmd
+tidegate
 ```
 
 Windows 的 PATH 設定只影響目前視窗。需要限速時，WinDivert 檔案請放在 `%USERPROFILE%\.local\node_modules\tidegate-cli`。
