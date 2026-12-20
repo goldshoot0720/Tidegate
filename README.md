@@ -10,6 +10,40 @@
 
 ## 命令列版
 
+### 使用 npm 安裝
+
+需要 Node.js 和 npm。套件內含 macOS Apple Silicon 和 Windows x64 的 CLI，安裝時不執行腳本。直接輸入 `tidegate` 查看說明，輸入 `tidegate watch` 開始監控。
+
+macOS 終端機
+
+```bash
+npm install -g --prefix "$HOME/.local" --allow-remote=root --ignore-scripts https://raw.githubusercontent.com/goldshoot0720/Tidegate/main/cli/tidegate-cli-0.5.4.tgz
+export PATH="$HOME/.local/bin:$PATH"
+tidegate
+```
+
+若要讓新開的 zsh 終端機也能找到指令，可將上面的 `export` 加入 `~/.zshrc`。
+
+Windows CMD
+
+```cmd
+npm.cmd install -g --prefix "%USERPROFILE%\.local" --allow-remote=root --ignore-scripts https://raw.githubusercontent.com/goldshoot0720/Tidegate/main/cli/tidegate-cli-0.5.4.tgz
+set "PATH=%USERPROFILE%\.local;%PATH%"
+tidegate
+```
+
+Windows PowerShell
+
+```powershell
+npm.cmd install -g --prefix "$HOME\.local" --allow-remote=root --ignore-scripts https://raw.githubusercontent.com/goldshoot0720/Tidegate/main/cli/tidegate-cli-0.5.4.tgz
+$env:Path = "$HOME\.local;$env:Path"
+tidegate.cmd
+```
+
+Windows 的 PATH 設定只影響目前視窗。需要限速時，WinDivert 檔案請放在 `%USERPROFILE%\.local\node_modules\tidegate-cli`。
+
+### 直接執行 Release 下載檔
+
 在執行檔所在目錄操作。Windows 觀測與套用限速需要以系統管理員身分開啟終端機。
 
 | 終端機 | 取得一次流量快照 | 持續觀測 |

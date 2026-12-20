@@ -1,0 +1,10 @@
+{
+  "name": "tidegate-cli",
+  "version": "0.5.4",
+  "private": true,
+  "description": "Tidegate traffic monitor and bandwidth limiter",
+  "bin": { "tidegate": "tidegate.cjs" },
+  "files": ["tidegate.cjs", "tidegate", "tidegate.exe"],
+  "os": ["darwin", "win32"],
+  "cpu": ["arm64", "x64"]
+}
