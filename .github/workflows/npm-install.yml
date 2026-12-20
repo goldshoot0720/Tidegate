@@ -1,10 +1,10 @@
-name: Windows npm install
+name: macOS and Windows npm install
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/windows-npm.yml'
+      - '.github/workflows/npm-install.yml'
       - 'cli/**'
       - 'README.md'
 
@@ -15,6 +15,26 @@ env:
   PACKAGE_URL: https://raw.githubusercontent.com/goldshoot0720/Tidegate/main/cli/tidegate-cli-0.5.4.tgz
 
 jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install and run tidegate in zsh
+        shell: zsh -e {0}
+        run: |
+          npm install -g --prefix "$HOME/.local" --allow-remote=root --ignore-scripts "$PACKAGE_URL"
+          export PATH="$HOME/.local/bin:$PATH"
+          command -v tidegate
+          test "$(command -v tidegate)" = "$HOME/.local/bin/tidegate"
+          tidegate > help.txt
+          grep -F 'tidegate snapshot' help.txt
+          version=$(tidegate --version)
+          echo "$version"
+          test "$version" = "0.5.4"
+
   cmd:
     runs-on: windows-latest
     timeout-minutes: 10
