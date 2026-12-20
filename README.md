@@ -105,9 +105,7 @@ dotnet publish src/Tidegate.App -c Release -r win-x64 --self-contained true \
   -p:EnableCompressionInSingleFile=true -p:DebugType=none -o artifacts/win-x64
 ```
 
-版本號只有一個來源：專案根目錄的 `Directory.Build.props`。本地建置用它，發佈時 CI 會用 tag
-覆蓋（`-p:Version=0.4.1`），所以 exe 的檔案版本、macOS 的 `Info.plist`、視窗標題顯示的版本
-會是同一個數字。打 tag 之前先把 `Directory.Build.props` 改成新版本。
+發佈前先更新根目錄的 `Directory.Build.props` 並推送至 `main`，再推送相符的 `vX.Y.Z` 標籤。Release 流程會用兩個平台的 CLI 打包 npm 套件，在 macOS zsh、Windows CMD、Windows PowerShell 5.1 和 PowerShell 7 安裝同一份套件，檢查 `tidegate` 說明與版本。全部通過後，流程會提交套件、`cli/package.json` 和三條安裝指令至 `main`，並將套件附在 GitHub Release。手動執行 release 只建置與驗證，不推送也不發佈。
 
 產出 `artifacts/win-x64/Tidegate.App.exe`，約 50 MB。想小一點可以改成 `--self-contained false`（約 30 MB），但目標機器要先安裝 .NET 10 Desktop Runtime；這種模式不支援 `EnableCompressionInSingleFile`。
 

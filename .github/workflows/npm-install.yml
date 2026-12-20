@@ -1,24 +1,54 @@
 name: macOS and Windows npm install
 on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - '.github/workflows/npm-install.yml'
       - 'cli/**'
+      - 'scripts/npm-version.cjs'
       - 'README.md'
 
 permissions:
   contents: read
 
-env:
-  PACKAGE_URL: https://raw.githubusercontent.com/goldshoot0720/Tidegate/main/cli/tidegate-cli-0.5.4.tgz
-
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.source.outputs.version }}
+      package: ${{ steps.source.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+        if: inputs.version == ''
+      - id: source
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$VERSION" ]; then
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "package=./tidegate-cli-$VERSION.tgz" >> "$GITHUB_OUTPUT"
+          else
+            node scripts/npm-version.cjs current >> "$GITHUB_OUTPUT"
+          fi
+
   macos:
     runs-on: macos-15
+    needs: source
+    env:
+      PACKAGE_URL: ${{ needs.source.outputs.package }}
+      EXPECTED_VERSION: ${{ needs.source.outputs.version }}
     timeout-minutes: 10
     steps:
+      - uses: actions/download-artifact@v4
+        if: inputs.version != ''
+        with:
+          name: npm
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -33,12 +63,20 @@ jobs:
           grep -F 'tidegate snapshot' help.txt
           version=$(tidegate --version)
           echo "$version"
-          test "$version" = "0.5.4"
+          test "$version" = "$EXPECTED_VERSION"
 
   cmd:
     runs-on: windows-latest
+    needs: source
+    env:
+      PACKAGE_URL: ${{ needs.source.outputs.package }}
+      EXPECTED_VERSION: ${{ needs.source.outputs.version }}
     timeout-minutes: 10
     steps:
+      - uses: actions/download-artifact@v4
+        if: inputs.version != ''
+        with:
+          name: npm
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -53,12 +91,20 @@ jobs:
           type help.txt
           findstr /L /C:"tidegate snapshot" help.txt || exit /b 1
           call tidegate --version > version.txt || exit /b 1
-          findstr /X /L "0.5.4" version.txt || exit /b 1
+          findstr /X /L "%EXPECTED_VERSION%" version.txt || exit /b 1
 
   powershell:
     runs-on: windows-latest
+    needs: source
+    env:
+      PACKAGE_URL: ${{ needs.source.outputs.package }}
+      EXPECTED_VERSION: ${{ needs.source.outputs.version }}
     timeout-minutes: 10
     steps:
+      - uses: actions/download-artifact@v4
+        if: inputs.version != ''
+        with:
+          name: npm
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -77,12 +123,20 @@ jobs:
           if ($LASTEXITCODE -or !($usage -match 'tidegate snapshot')) { throw "Missing help" }
           $version = tidegate --version
           $version
-          if ($LASTEXITCODE -or $version -ne '0.5.4') { throw "Unexpected version" }
+          if ($LASTEXITCODE -or $version -ne $env:EXPECTED_VERSION) { throw "Unexpected version" }
 
   pwsh:
     runs-on: windows-latest
+    needs: source
+    env:
+      PACKAGE_URL: ${{ needs.source.outputs.package }}
+      EXPECTED_VERSION: ${{ needs.source.outputs.version }}
     timeout-minutes: 10
     steps:
+      - uses: actions/download-artifact@v4
+        if: inputs.version != ''
+        with:
+          name: npm
       - uses: actions/setup-node@v4
         with:
           node-version: 24

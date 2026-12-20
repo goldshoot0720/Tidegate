@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   DOTNET_VERSION: "10.0.x"
@@ -16,7 +16,19 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "true"
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: node scripts/npm-version.cjs build >> "$GITHUB_OUTPUT"
+
   macos:
+    needs: version
     name: macOS (.app)
     runs-on: macos-15
     steps:
@@ -31,37 +43,26 @@ jobs:
           TIDEGATE_TEST_PF: "1"
         run: dotnet test Tidegate.slnx --nologo
 
-      - name: 決定版本
-        id: version
-        run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="0.0.0-dev"
-          fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "版本：${VERSION}"
-
       - name: 打包 .app
         run: ./scripts/package-macos.sh
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
 
       - name: 壓成 zip（保留 bundle 的符號連結與中繼資料）
         run: |
           ditto -c -k --sequesterRsrc --keepParent build/Tidegate.app \
-            "Tidegate-${{ steps.version.outputs.version }}-macos-arm64.zip"
+            "Tidegate-${{ needs.version.outputs.version }}-macos-arm64.zip"
 
       - name: 建置 CLI
         run: >
           dotnet publish src/Tidegate.Cli -c Release -r osx-arm64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:DebugType=none -p:Version=${{ steps.version.outputs.version }} -o artifacts/cli
+          -p:DebugType=none -p:Version=${{ needs.version.outputs.version }} -o artifacts/cli
 
       - name: 驗證及打包 CLI
         run: |
           bash scripts/test-cli.sh artifacts/cli/tidegate
-          zip -j "Tidegate-CLI-${{ steps.version.outputs.version }}-macos-arm64.zip" artifacts/cli/tidegate
+          zip -j "Tidegate-CLI-${{ needs.version.outputs.version }}-macos-arm64.zip" artifacts/cli/tidegate
 
       - uses: actions/upload-artifact@v4
         with:
@@ -70,6 +71,7 @@ jobs:
           if-no-files-found: error
 
   windows:
+    needs: version
     name: Windows (單一執行檔)
     runs-on: windows-latest
     steps:
@@ -82,30 +84,18 @@ jobs:
       - name: 測試
         run: dotnet test Tidegate.slnx --nologo
 
-      - name: 決定版本
-        id: version
-        shell: bash
-        run: |
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            VERSION="${GITHUB_REF_NAME#v}"
-          else
-            VERSION="0.0.0-dev"
-          fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "版本：${VERSION}"
-
       - name: 發佈單一執行檔
         run: >
           dotnet publish src/Tidegate.App -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
           -p:EnableCompressionInSingleFile=true -p:DebugType=none
-          -p:Version=${{ steps.version.outputs.version }} -o artifacts/win-x64
+          -p:Version=${{ needs.version.outputs.version }} -o artifacts/win-x64
 
       - name: 建置 CLI
         run: >
           dotnet publish src/Tidegate.Cli -c Release -r win-x64 --self-contained true
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-          -p:DebugType=none -p:Version=${{ steps.version.outputs.version }} -o artifacts/cli
+          -p:DebugType=none -p:Version=${{ needs.version.outputs.version }} -o artifacts/cli
 
       - name: CMD
         shell: cmd
@@ -127,16 +117,68 @@ jobs:
           path: artifacts/cli/tidegate.exe
           if-no-files-found: error
 
+  pack:
+    needs: [macos, windows, version]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: |
+          node scripts/npm-version.cjs update
+          bash scripts/pack-cli.sh dist
+          git diff -- README.md cli/package.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm
+          path: cli/tidegate-cli-${{ needs.version.outputs.version }}.tgz
+          if-no-files-found: error
+
+  verify:
+    needs: [pack, version]
+    uses: ./.github/workflows/npm-install.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
   publish:
     name: 發佈
-    needs: [macos, windows]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [verify, version]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: repo
+      - name: 更新三個安裝網址與已驗證的套件
+        working-directory: repo
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          node scripts/npm-version.cjs update
+          file="tidegate-cli-$VERSION.tgz"
+          cp "../dist/$file" cli/
+          git add README.md cli/package.json "cli/$file"
+          git diff --cached --check
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m "更新 $RELEASE_TAG npm 套件與安裝指令"
+            git push origin HEAD:main
+          fi
 
       - name: 建立 release（已存在就補上附件）
         env:
@@ -145,7 +187,6 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           ls -lh dist
-          # 這個 job 沒有 checkout，gh 需要明確指定 repo
           if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* -R "$REPO" --clobber
           else
