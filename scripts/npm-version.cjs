@@ -9,7 +9,11 @@ const manifest = JSON.parse(read('cli/package.json'))
 const url = v => 'https://raw.githubusercontent.com/goldshoot0720/Tidegate/main/cli/tidegate-cli-' + v + '.tgz'
 const readme = read('README.md')
 const previous = url(manifest.version)
-if (readme.split(previous).length !== 4) throw Error('Expected three matching npm install URLs')
+const install = /^(npm(?:\.cmd)? install -g [^\r\n]*?--ignore-scripts[ \t]+)(\S+)(?=[ \t]*$)/gm
+const commands = [...readme.matchAll(install)]
+if (commands.length !== 3 || commands.some(match => match[2] !== previous)) {
+  throw Error('Expected three matching npm install URLs')
+}
 
 switch (process.argv[2]) {
   case 'current':
@@ -20,7 +24,7 @@ switch (process.argv[2]) {
     console.log('version=' + version)
     break
   case 'update':
-    fs.writeFileSync('README.md', readme.replaceAll(previous, url(version)))
+    fs.writeFileSync('README.md', readme.replace(install, (_, prefix) => prefix + url(version)))
     fs.writeFileSync('cli/package.json', read('cli/package.json').replace(
       /"version":\s*"[^"]+"/, '"version": "' + version + '"'))
     break

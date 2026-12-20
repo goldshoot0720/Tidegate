@@ -21,7 +21,9 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - name: 模擬升版、重跑與標籤錯誤
+        run: bash scripts/test-npm-version.sh
       - id: version
         env:
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
@@ -32,9 +34,9 @@ jobs:
     name: macOS (.app)
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -64,7 +66,7 @@ jobs:
           bash scripts/test-cli.sh artifacts/cli/tidegate
           zip -j "Tidegate-CLI-${{ needs.version.outputs.version }}-macos-arm64.zip" artifacts/cli/tidegate
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: macos
           path: Tidegate-*-macos-arm64.zip
@@ -75,9 +77,9 @@ jobs:
     name: Windows (單一執行檔)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: ${{ env.DOTNET_VERSION }}
 
@@ -105,13 +107,13 @@ jobs:
         shell: pwsh
         run: .\artifacts\cli\tidegate.exe --version
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: windows
           path: artifacts/win-x64/Tidegate.App.exe
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: windows-cli
           path: artifacts/cli/tidegate.exe
@@ -121,22 +123,22 @@ jobs:
     needs: [macos, windows, version]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
-      - run: |
-          node scripts/npm-version.cjs update
-          bash scripts/pack-cli.sh dist
-          git diff -- README.md cli/package.json
-      - uses: actions/upload-artifact@v4
+      - name: 打包 npm 並預演發佈檔案與安裝指令更新
+        env:
+          RELEASE_TAG: v${{ needs.version.outputs.version }}
+        run: bash scripts/stage-release.sh dist --pack
+      - uses: actions/upload-artifact@v6
         with:
           name: npm
-          path: cli/tidegate-cli-${{ needs.version.outputs.version }}.tgz
+          path: dist/tidegate-cli-${{ needs.version.outputs.version }}.tgz
           if-no-files-found: error
 
   verify:
@@ -153,12 +155,12 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           path: dist
           merge-multiple: true
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: main
           path: repo
@@ -166,18 +168,12 @@ jobs:
         working-directory: repo
         env:
           RELEASE_TAG: ${{ github.ref_name }}
-          VERSION: ${{ needs.version.outputs.version }}
         run: |
-          node scripts/npm-version.cjs update
-          file="tidegate-cli-$VERSION.tgz"
-          cp "../dist/$file" cli/
-          git add README.md cli/package.json "cli/$file"
-          git diff --cached --check
+          bash scripts/stage-release.sh ../dist
           if ! git diff --cached --quiet; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git commit -m "更新 $RELEASE_TAG npm 套件與安裝指令"
-            git push origin HEAD:main
           fi
 
       - name: 建立 release（已存在就補上附件）
@@ -186,10 +182,19 @@ jobs:
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
         run: |
-          ls -lh dist
           if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* -R "$REPO" --clobber
           else
             gh release create "$TAG" dist/* -R "$REPO" \
               --title "潮閘 Tidegate ${TAG}" --generate-notes
           fi
+
+      - name: 推送安裝指令並核對公開下載檔
+        working-directory: repo
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          git push origin HEAD:main
+          url=$(node scripts/npm-version.cjs current | sed -n 's/^package=//p')
+          curl --fail --location --retry 5 --retry-all-errors --output "$RUNNER_TEMP/public.tgz" "$url"
+          cmp "$RUNNER_TEMP/public.tgz" "../dist/tidegate-cli-$VERSION.tgz"

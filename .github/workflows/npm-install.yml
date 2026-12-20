@@ -24,7 +24,7 @@ jobs:
       version: ${{ steps.source.outputs.version }}
       package: ${{ steps.source.outputs.package }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         if: inputs.version == ''
       - id: source
         env:
@@ -45,11 +45,11 @@ jobs:
       EXPECTED_VERSION: ${{ needs.source.outputs.version }}
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         if: inputs.version != ''
         with:
           name: npm
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Install and run tidegate in zsh
@@ -73,11 +73,11 @@ jobs:
       EXPECTED_VERSION: ${{ needs.source.outputs.version }}
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         if: inputs.version != ''
         with:
           name: npm
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Install and run tidegate in CMD
@@ -101,11 +101,11 @@ jobs:
       EXPECTED_VERSION: ${{ needs.source.outputs.version }}
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         if: inputs.version != ''
         with:
           name: npm
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Install and run tidegate in PowerShell
@@ -133,11 +133,11 @@ jobs:
       EXPECTED_VERSION: ${{ needs.source.outputs.version }}
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         if: inputs.version != ''
         with:
           name: npm
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Install and run tidegate in PowerShell 7

@@ -95,6 +95,16 @@ Windows 版要讀每個應用程式的流量，得向系統要 TCP 的延伸統�
 dotnet test Tidegate.slnx
 ```
 
+## 自動發佈
+
+先更新 `Directory.Build.props` 並推送至 `main`，再推送版本相符的 `vX.Y.Z` 標籤。GitHub Actions 會依序完成以下步驟。
+
+1. 建置 macOS 和 Windows 桌面版與 CLI，將兩個 CLI 打包成同一份 npm 套件。
+2. 在 macOS zsh、Windows CMD、Windows PowerShell 5.1 和 PowerShell 7 安裝套件，檢查 `tidegate` 說明與版本。
+3. 全部通過後，上傳五個 Release 附件，將套件、`cli/package.json` 和三條安裝指令推送至 `main`，再比對公開網址下載的套件與測試成品。
+
+手動執行 `release` 可預演升版、打包和安裝驗證，不會推送或發佈。
+
 ## 打包
 
 Windows 單一執行檔（自足，目標機器不需要安裝 .NET）：
@@ -104,8 +114,6 @@ dotnet publish src/Tidegate.App -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -p:EnableCompressionInSingleFile=true -p:DebugType=none -o artifacts/win-x64
 ```
-
-發佈前先更新根目錄的 `Directory.Build.props` 並推送至 `main`，再推送相符的 `vX.Y.Z` 標籤。Release 流程會用兩個平台的 CLI 打包 npm 套件，在 macOS zsh、Windows CMD、Windows PowerShell 5.1 和 PowerShell 7 安裝同一份套件，檢查 `tidegate` 說明與版本。全部通過後，流程會提交套件、`cli/package.json` 和三條安裝指令至 `main`，並將套件附在 GitHub Release。手動執行 release 只建置與驗證，不推送也不發佈。
 
 產出 `artifacts/win-x64/Tidegate.App.exe`，約 50 MB。想小一點可以改成 `--self-contained false`（約 30 MB），但目標機器要先安裝 .NET 10 Desktop Runtime；這種模式不支援 `EnableCompressionInSingleFile`。
 
