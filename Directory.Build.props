@@ -6,7 +6,7 @@
     發版前把這裡改成新版本，再打 tag。
   -->
   <PropertyGroup>
-    <Version>0.5.3</Version>
+    <Version>0.5.4</Version>
     <Product>潮閘 Tidegate</Product>
     <AssemblyTitle>潮閘 Tidegate</AssemblyTitle>
     <Company>Tidegate</Company>
